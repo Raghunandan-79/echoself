@@ -20,8 +20,22 @@ from app.utils.hardware import ffmpeg_available
 _state = {"loaded": False, "attempted": False, "model": config.FACE_MODEL, "error": None}
 
 
+_WAV2LIP_DIR = os.path.expanduser("~/Wav2Lip")
+
+
+def _wav2lip_ready() -> bool:
+    return (
+        os.path.isdir(_WAV2LIP_DIR)
+        and os.path.exists(os.path.join(_WAV2LIP_DIR, "inference.py"))
+        and os.path.exists(os.path.join(_WAV2LIP_DIR, "checkpoints", "wav2lip.pth"))
+        and os.path.exists(os.path.join(_WAV2LIP_DIR, ".venv", "Scripts", "python.exe"))
+    )
+
+
 def _detect_model() -> str | None:
     """Return an installed talking-face backend name, or None."""
+    if _wav2lip_ready():
+        return "wav2lip"
     candidates = ["sad_talker", "wav2lip"]
     for c in candidates:
         try:
@@ -29,8 +43,7 @@ def _detect_model() -> str | None:
             return c
         except Exception:
             continue
-    # heuristic: check common install dirs
-    for path in [os.path.expanduser("~/SadTalker"), os.path.expanduser("~/Wav2Lip")]:
+    for path in [os.path.expanduser("~/SadTalker")]:
         if os.path.isdir(path):
             return os.path.basename(path).lower()
     return None
@@ -52,13 +65,72 @@ def generate(audio_wav: bytes, face_image: bytes, aspect_ratio: str = "16:9",
              subtitles: bool = False) -> tuple[bytes, str, bool]:
     """Returns (mp4_bytes, model_name, is_mock)."""
     model = _detect_model()
+    if model == "wav2lip" and _wav2lip_ready():
+        return _wav2lip_video(audio_wav, face_image, aspect_ratio, resolution)
     if model:
-        # Real inference path is wired through pipelines/talking_face.py when a
-        # backend is installed; until then we do not pretend.
         raise RuntimeError(f"Talking-face backend '{model}' detected but inference pipeline not configured")
     if not config.ENABLE_MOCK:
         raise RuntimeError(_state["error"] or "No talking-face model available")
     return _mock_video(audio_wav, face_image, aspect_ratio, resolution, script, subtitles), "mock-video", True
+
+
+def _wav2lip_video(audio_wav: bytes, face_image: bytes, aspect_ratio: str,
+                   resolution: str) -> tuple[bytes, str, bool]:
+    """Real lip-sync via Wav2Lip (static face image + audio -> mp4)."""
+    w, h = (1280, 720) if resolution == "720p" else (854, 480)
+    if aspect_ratio == "9:16":
+        w, h = h, w
+    elif aspect_ratio == "1:1":
+        w = h = 720 if resolution == "720p" else 480
+
+    venv_py = os.path.join(_WAV2LIP_DIR, ".venv", "Scripts", "python.exe")
+    with tempfile.TemporaryDirectory() as td:
+        audio_path = os.path.join(td, "in.wav")
+        face_raw = os.path.join(td, "face_raw")
+        face_path = os.path.join(td, "face.png")
+        raw_path = os.path.join(td, "raw.mp4")
+        out_path = os.path.join(td, "out.mp4")
+
+        with open(audio_path, "wb") as f:
+            f.write(audio_wav)
+        with open(face_raw, "wb") as f:
+            f.write(face_image)
+        # Wav2Lip accepts jpg/png/jpeg for static images; normalize to png
+        conv = subprocess.run(
+            ["ffmpeg", "-y", "-i", face_raw, face_path],
+            capture_output=True, text=True,
+        )
+        if conv.returncode != 0 or not os.path.exists(face_path):
+            raise RuntimeError(f"face image decode failed: {conv.stderr[-300:]}")
+
+        cmd = [
+            venv_py, "inference.py",
+            "--checkpoint_path", "checkpoints/wav2lip.pth",
+            "--face", face_path,
+            "--audio", audio_path,
+            "--outfile", raw_path,
+            "--fps", "25",
+            "--wav2lip_batch_size", "32",
+            "--face_det_batch_size", "8",
+        ]
+        res = subprocess.run(cmd, cwd=_WAV2LIP_DIR, capture_output=True,
+                             text=True, timeout=3600)
+        if res.returncode != 0 or not os.path.exists(raw_path):
+            raise RuntimeError(f"wav2lip inference failed: {res.stderr[-500:] or res.stdout[-500:]}")
+
+        # scale/pad the face-crop output to the requested canvas
+        vf = (f"scale={w}:{h}:force_original_aspect_ratio=decrease,"
+              f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black")
+        mux = subprocess.run(
+            ["ffmpeg", "-y", "-i", raw_path, "-vf", vf,
+             "-c:v", "libx264", "-pix_fmt", "yuv420p",
+             "-c:a", "aac", "-shortest", out_path],
+            capture_output=True, text=True, timeout=600,
+        )
+        if mux.returncode != 0 or not os.path.exists(out_path):
+            raise RuntimeError(f"wav2lip mux failed: {mux.stderr[-500:]}")
+        with open(out_path, "rb") as f:
+            return f.read(), "wav2lip", False
 
 
 def _mock_video(audio_wav: bytes, face_image: bytes, aspect_ratio: str,
