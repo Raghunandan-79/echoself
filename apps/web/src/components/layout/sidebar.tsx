@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, AudioLines, ScanFace, Clapperboard, Bot,
-  Images, ContactRound, Settings, LogOut, AudioWaveform,
+  Images, ContactRound, Settings, LogOut, AudioWaveform, PersonStanding,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/stores/auth";
@@ -13,6 +13,7 @@ const NAV = [
   { href: "/voice-studio", label: "Voice Studio", icon: AudioLines },
   { href: "/face-studio", label: "Face Studio", icon: ScanFace },
   { href: "/video-studio", label: "Video Studio", icon: Clapperboard },
+  { href: "/avatar", label: "Avatar", icon: PersonStanding },
   { href: "/echobot", label: "EchoBot", icon: Bot },
   { href: "/gallery", label: "Gallery", icon: Images },
   { href: "/identities", label: "Identities", icon: ContactRound },

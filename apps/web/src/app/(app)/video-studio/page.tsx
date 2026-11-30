@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Clapperboard, Download, Play, AlertTriangle } from "lucide-react";
-import { PageHeader, Card, CardHeader, CardBody, Button, Label, Select, Textarea, Badge, Skeleton, EmptyState, Alert, Progress } from "@/components/ui";
-import { listVoices, listFaces, createVideoJob, getJob, getAssetAccessUrl, cancelJob } from "@/services/api";
+import { Clapperboard, Download, Play, AlertTriangle, Sparkles } from "lucide-react";
+import { PageHeader, Card, CardHeader, CardBody, Button, Input, Label, Select, Textarea, Badge, EmptyState, Alert, Progress } from "@/components/ui";
+import { listVoices, listFaces, createVideoJob, getJob, getAssetAccessUrl, cancelJob, sendChatMessage, chatCapabilities } from "@/services/api";
 import { SUPPORTED_LANGUAGES, ASPECT_RATIOS, VIDEO_RESOLUTIONS, VIDEO_LIMITS } from "@echoself/shared/constants";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +22,11 @@ export default function VideoStudioPage() {
   const [jobId, setJobId] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [disclosure, setDisclosure] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  const [drafting, setDrafting] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
+
+  const chatCaps = useQuery({ queryKey: ["chat-caps"], queryFn: chatCapabilities, staleTime: 60_000 });
 
   const job = useQuery({
     queryKey: ["job", jobId],
@@ -57,6 +62,23 @@ export default function VideoStudioPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["job", jobId] }),
   });
 
+  async function draftScript() {
+    if (!prompt.trim()) return;
+    setDrafting(true);
+    setDraftError(null);
+    try {
+      const res = await sendChatMessage(
+        `Write a spoken-word video script (max ${VIDEO_LIMITS.maxChars} characters, conversational tone, no stage directions, no markdown) about this idea: ${prompt.trim()}. Output only the script text.`,
+      );
+      const text = res.message.content.replace(/^["']|["']$/g, "").trim();
+      setScript(text.slice(0, VIDEO_LIMITS.maxChars + 100));
+    } catch (e) {
+      setDraftError((e as Error).message);
+    } finally {
+      setDrafting(false);
+    }
+  }
+
   const canGenerate = !!voiceId && !!faceId && script.trim().length > 0 && script.length <= VIDEO_LIMITS.maxChars && disclosure;
   const jobActive = jobState && ["PENDING", "QUEUED", "PROCESSING"].includes(jobState);
   const mockOutput = job.data?.input && typeof job.data.input === "object" && (job.data.input as { faceMock?: boolean }).faceMock;
@@ -65,20 +87,45 @@ export default function VideoStudioPage() {
     <div>
       <PageHeader
         title="Video Studio"
-        description="Generate a personalized talking-head video from your voice and face profiles."
-        actions={<Badge tone="yellow">Talking-face model: coming soon</Badge>}
+        description="Describe your video, let EchoBot draft the script, and generate a talking-head video in your cloned voice."
+        actions={<Badge tone="yellow">Visuals: placeholder renderer</Badge>}
       />
-      <Alert tone="amber" >
-        Real <strong>lip-synced</strong> talking-head generation is <strong>coming soon</strong> — the studio is disabled until a verified
-        lip-sync model (SadTalker/Wav2Lip-class) is configured. Speech generation in Voice Studio is fully functional.
+      <Alert tone="amber">
+        Speech is synthesized with your <strong>cloned voice</strong> (IndexTTS-2.5). The <strong>visual track</strong> currently uses a
+        placeholder renderer — real lip-synced face animation requires a heavier model not feasible on this hardware.
       </Alert>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-5">
         {/* Form */}
-        <Card className="lg:col-span-3 opacity-70">
-          <CardHeader><h2 className="text-sm font-semibold">New video <Badge tone="yellow" className="ml-2">Coming soon</Badge></h2></CardHeader>
+        <Card className="lg:col-span-3">
+          <CardHeader><h2 className="text-sm font-semibold">New video</h2></CardHeader>
           <CardBody className="space-y-5">
-          <fieldset disabled className="contents">
+            <div>
+              <Label htmlFor="vp">Video prompt</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="vp"
+                  value={prompt}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  placeholder="e.g. Introduce my channel and explain what EchoSelf does…"
+                  onKeyDown={(e) => { if (e.key === "Enter") void draftScript(); }}
+                />
+                <Button
+                  variant="secondary"
+                  onClick={() => void draftScript()}
+                  loading={drafting}
+                  disabled={!prompt.trim() || !chatCaps.data?.available}
+                  title={chatCaps.data?.available ? "Draft a script with EchoBot" : "EchoBot (Ollama) is not available"}
+                >
+                  <Sparkles className="h-4 w-4" /> Draft script
+                </Button>
+              </div>
+              {chatCaps.data && !chatCaps.data.available && (
+                <p className="mt-1 text-xs text-text-muted">EchoBot unavailable ({chatCaps.data.reason ?? "Ollama not running"}) — you can still write the script manually.</p>
+              )}
+              {draftError && <Alert>{draftError}</Alert>}
+            </div>
+
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <Label htmlFor="vv">Voice profile</Label>
@@ -105,7 +152,7 @@ export default function VideoStudioPage() {
                   {script.length}/{VIDEO_LIMITS.maxChars}
                 </span>
               </div>
-              <Textarea id="script" value={script} onChange={(e) => setScript(e.target.value)} placeholder="Write the script your twin will say…" />
+              <Textarea id="script" value={script} onChange={(e) => setScript(e.target.value)} placeholder="Write the script your twin will say — or draft it from a prompt above…" />
             </div>
 
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -143,15 +190,14 @@ export default function VideoStudioPage() {
             </label>
 
             <div className="flex items-center gap-3">
-              <Button onClick={() => genMutation.mutate()} loading={genMutation.isPending} disabled={!canGenerate || !!jobActive} title="Talking-face model coming soon">
-                <Clapperboard className="h-4 w-4" /> Generate video <Badge tone="yellow" className="ml-1">soon</Badge>
+              <Button onClick={() => genMutation.mutate()} loading={genMutation.isPending} disabled={!canGenerate || !!jobActive}>
+                <Clapperboard className="h-4 w-4" /> Generate video
               </Button>
               {jobActive && jobId && (
                 <Button variant="secondary" onClick={() => cancelMutation.mutate()}>Cancel job</Button>
               )}
             </div>
             {genMutation.isError && <Alert>{(genMutation.error as Error).message}</Alert>}
-          </fieldset>
           </CardBody>
         </Card>
 

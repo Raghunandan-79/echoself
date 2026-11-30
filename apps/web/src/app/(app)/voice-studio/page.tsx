@@ -74,7 +74,10 @@ export default function VoiceStudioPage() {
 
   const genMutation = useMutation({
     mutationFn: () => createSpeechJob(selectedVoice, text, genLang),
-    onSuccess: (d) => setJobId(d.id),
+    onSuccess: (d) => {
+      setJobId(d.id);
+      setAudioOut(null);
+    },
   });
 
   async function playReference(assetId: string | null | undefined) {
@@ -87,6 +90,9 @@ export default function VoiceStudioPage() {
   // when job completes, fetch output asset access URL
   const jobState = job.data?.state;
   const outputAssetId = job.data?.outputAssetId;
+  useEffect(() => {
+    setAudioOut(null);
+  }, [jobId]);
   useEffect(() => {
     if (jobState === "COMPLETED" && outputAssetId && !audioOut) {
       void getAssetAccessUrl(outputAssetId).then(({ url }) => {

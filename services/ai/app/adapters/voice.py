@@ -46,17 +46,30 @@ def _load():
         if _state["attempted"] and _model is not None:
             return _model
         _state["attempted"] = True
-        # 0) IndexTTS2 (bilibili, voice cloning + emotion control)
+        indextts_cfg = os.environ.get("INDEXTTS_CFG", "checkpoints/config.yaml")
+        indextts_dir = os.environ.get("INDEXTTS_MODEL_DIR", "checkpoints")
+        # 0a) IndexTTS-2.5 (bilibili, voice cloning + emotion control)
+        try:
+            from indextts.infer_v2_5 import IndexTTS2 as IndexTTS2_5
+            _model = IndexTTS2_5(
+                cfg_path=indextts_cfg,
+                model_dir=indextts_dir,
+                device=os.environ.get("INDEXTTS_DEVICE") or None,
+            )
+            _backend = "indextts2.5"
+            _state["loaded"] = True
+            return _model
+        except Exception as e:  # noqa: BLE001
+            _state["error"] = f"indextts2.5: {e}"
+        # 0b) IndexTTS-2
         try:
             from indextts.infer_v2 import IndexTTS2
-            cfg = os.environ.get("INDEXTTS_CFG", "checkpoints/config.yaml")
-            model_dir = os.environ.get("INDEXTTS_MODEL_DIR", "checkpoints")
-            _model = IndexTTS2(cfg_path=cfg, model_dir=model_dir, use_fp16=False, use_cuda_kernel=False)
+            _model = IndexTTS2(cfg_path=indextts_cfg, model_dir=indextts_dir, use_fp16=False, use_cuda_kernel=False)
             _backend = "indextts2"
             _state["loaded"] = True
             return _model
         except Exception as e:  # noqa: BLE001
-            _state["error"] = f"indextts: {e}"
+            _state["error"] = f"{_state['error']}; indextts2: {e}"
         # 1) Coqui XTTS (py<3.12 only)
         try:
             import TTS  # noqa: F401
@@ -117,19 +130,22 @@ def synthesize(text: str, language: str, reference_audio: bytes, reference_mime:
                 wav = model.tts(text=text, speaker_wav=io.BytesIO(reference_audio), **kwargs)
                 audio = _wav_bytes(np.asarray(wav, dtype=np.float32))
                 return audio, "xtts-v2", False
-            if _backend == "indextts2":
-                # IndexTTS2.infer writes wav to output_path
+            if _backend in ("indextts2", "indextts2.5"):
+                # IndexTTS writes wav to output_path
                 ref_path = _to_wav_22050(reference_audio)
                 out_path = os.path.join(tempfile.gettempdir(), f"idxtts_{os.getpid()}.wav")
                 try:
+                    lang = (language or "en").lower().replace("_", "-").split("-")[0]
+                    kwargs = {"lang": lang} if _backend == "indextts2.5" else {}
                     _model.infer(
                         spk_audio_prompt=ref_path,
                         text=text,
                         output_path=out_path,
                         verbose=False,
+                        **kwargs,
                     )
                     with open(out_path, "rb") as f:
-                        return f.read(), "indextts2", False
+                        return f.read(), _backend, False
                 finally:
                     for p in (ref_path, out_path):
                         try:

@@ -1,2 +1,6 @@
 [voice] model load failed: indextts: No module named 'indextts'; xtts: No module named 'TTS'
 ---
+[voice] model load failed: indextts: No module named 'indextts'; xtts: No module named 'TTS'; chatterbox: No module named 'torch'
+---
+[voice] model load failed: indextts: No module named 'indextts'; xtts: No module named 'TTS'; chatterbox: No module named 'torch'
+---

@@ -24,23 +24,39 @@ speechRouter.post("/jobs", validate(speechJobSchema), async (req, res, next) => 
       throw badRequest("Voice cloning consent is not active");
     }
 
-    // duplicate job prevention: same voice+text hash within active jobs
+    // idempotent replay: identical voice+text returns the latest job for that key
     const idem = createHash("sha256").update(`${voiceProfileId}:${language ?? ""}:${text}`).digest("hex").slice(0, 32);
     const existing = await prisma.generationJob.findFirst({
-      where: { userId: req.userId!, type: "SPEECH", idempotencyKey: idem, state: { in: ["PENDING", "QUEUED", "PROCESSING"] } },
+      where: { userId: req.userId!, type: "SPEECH", idempotencyKey: { startsWith: idem } },
+      orderBy: { createdAt: "desc" },
     });
-    if (existing) throw conflict("An identical speech job is already in progress");
+    if (existing && ["PENDING", "QUEUED", "PROCESSING"].includes(existing.state)) {
+      throw conflict("An identical speech job is already in progress");
+    }
+    if (existing?.state === "COMPLETED") {
+      return res.status(200).json({ data: { id: existing.id, state: existing.state, outputAssetId: existing.outputAssetId } });
+    }
+    // FAILED/CANCELLED (or none): allow a fresh run; suffix keeps the unique key distinct
+    const jobKey = existing ? `${idem}-${existing.id.slice(0, 8)}` : idem;
 
-    const job = await prisma.generationJob.create({
-      data: {
-        userId: req.userId!,
-        type: "SPEECH",
-        state: "PENDING",
-        idempotencyKey: idem,
-        voiceProfileId: profile.id,
-        input: { text, language: language ?? profile.language ?? "en" },
-      },
-    });
+    let job;
+    try {
+      job = await prisma.generationJob.create({
+        data: {
+          userId: req.userId!,
+          type: "SPEECH",
+          state: "PENDING",
+          idempotencyKey: jobKey,
+          voiceProfileId: profile.id,
+          input: { text, language: language ?? profile.language ?? "en" },
+        },
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === "P2002") {
+        throw conflict("An identical speech job is already in progress");
+      }
+      throw e;
+    }
 
     const queueJobId = await enqueueJob(QUEUE_NAMES.VOICE, {
       generationJobId: job.id,
