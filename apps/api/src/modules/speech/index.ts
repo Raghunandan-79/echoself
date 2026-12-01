@@ -14,7 +14,7 @@ speechRouter.use(requireAuth);
 
 speechRouter.post("/jobs", validate(speechJobSchema), async (req, res, next) => {
   try {
-    const { voiceProfileId, text, language } = req.body;
+    const { voiceProfileId, text, language, model } = req.body;
     const profile = await prisma.voiceProfile.findFirst({
       where: { id: voiceProfileId, userId: req.userId!, status: "ACTIVE" },
       include: { reference: true },
@@ -25,7 +25,7 @@ speechRouter.post("/jobs", validate(speechJobSchema), async (req, res, next) => 
     }
 
     // idempotent replay: identical voice+text returns the latest job for that key
-    const idem = createHash("sha256").update(`${voiceProfileId}:${language ?? ""}:${text}`).digest("hex").slice(0, 32);
+    const idem = createHash("sha256").update(`${voiceProfileId}:${language ?? ""}:${model ?? "auto"}:${text}`).digest("hex").slice(0, 32);
     const existing = await prisma.generationJob.findFirst({
       where: { userId: req.userId!, type: "SPEECH", idempotencyKey: { startsWith: idem } },
       orderBy: { createdAt: "desc" },
@@ -48,7 +48,7 @@ speechRouter.post("/jobs", validate(speechJobSchema), async (req, res, next) => 
           state: "PENDING",
           idempotencyKey: jobKey,
           voiceProfileId: profile.id,
-          input: { text, language: language ?? profile.language ?? "en" },
+          input: { text, language: language ?? profile.language ?? "en", model: model ?? "auto" },
         },
       });
     } catch (e) {

@@ -19,6 +19,7 @@ export default function VideoStudioPage() {
   const [aspect, setAspect] = useState("16:9");
   const [resolution, setResolution] = useState("720p");
   const [subtitles, setSubtitles] = useState(false);
+  const [voiceModel, setVoiceModel] = useState("auto");
   const [jobId, setJobId] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [disclosure, setDisclosure] = useState(false);
@@ -53,6 +54,7 @@ export default function VideoStudioPage() {
       createVideoJob({
         voiceProfileId: voiceId, faceProfileId: faceId, script, language,
         aspectRatio: aspect, resolution, subtitles,
+        voiceModel: voiceModel === "auto" ? undefined : voiceModel,
       }),
     onSuccess: (d) => { setJobId(d.id); setVideoUrl(null); },
   });
@@ -155,7 +157,17 @@ export default function VideoStudioPage() {
               <Textarea id="script" value={script} onChange={(e) => setScript(e.target.value)} placeholder="Write the script your twin will say — or draft it from a prompt above…" />
             </div>
 
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+              <div>
+                <Label>Voice engine</Label>
+                <Select value={voiceModel} onChange={(e) => setVoiceModel(e.target.value)}>
+                  <option value="auto">Auto</option>
+                  <option value="indextts2.5">IndexTTS-2.5</option>
+                  <option value="f5-tts">F5-TTS</option>
+                  <option value="chatterbox">Chatterbox</option>
+                  <option value="xtts-v2">XTTS-v2</option>
+                </Select>
+              </div>
               <div>
                 <Label>Language</Label>
                 <Select value={language} onChange={(e) => setLanguage(e.target.value)}>

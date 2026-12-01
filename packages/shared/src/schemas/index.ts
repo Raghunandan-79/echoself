@@ -78,12 +78,16 @@ export const uploadAuthorizeSchema = z.object({
 });
 export type UploadAuthorizeInput = z.infer<typeof uploadAuthorizeSchema>;
 
+export const VOICE_MODELS = ["auto", "indextts2.5", "indextts2", "f5-tts", "chatterbox", "xtts-v2"] as const;
+export type VoiceModel = (typeof VOICE_MODELS)[number];
+
 export const speechJobSchema = z.object({
   voiceProfileId: z.uuid(),
   text: z.string().trim().min(1).max(SPEECH_LIMITS.maxChars),
   language: z
     .enum(SUPPORTED_LANGUAGES.map((l) => l.code) as [string, ...string[]])
     .optional(),
+  model: z.enum(VOICE_MODELS).optional(),
 });
 export type SpeechJobInput = z.infer<typeof speechJobSchema>;
 
@@ -97,6 +101,7 @@ export const videoJobSchema = z.object({
   aspectRatio: z.enum(ASPECT_RATIOS.map((a) => a.value) as [string, ...string[]]).default("16:9"),
   resolution: z.enum(VIDEO_RESOLUTIONS.map((r) => r.value) as [string, ...string[]]).default("720p"),
   subtitles: z.boolean().default(false),
+  voiceModel: z.enum(VOICE_MODELS).optional(),
 });
 export type VideoJobInput = z.infer<typeof videoJobSchema>;
 

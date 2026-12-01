@@ -50,7 +50,7 @@ async function processSpeechJob(payload: JobPayload) {
   if (!job || job.state === "CANCELLED") return;
   try {
     await setProgress(job.id, 10, "PROCESSING");
-    const input = job.input as { text: string; language?: string };
+    const input = job.input as { text: string; language?: string; model?: string };
     const ref = job.voiceProfile?.reference;
     if (!ref) throw new Error("Voice profile has no reference audio");
 
@@ -64,6 +64,7 @@ async function processSpeechJob(payload: JobPayload) {
     const result = await generateSpeech({
       text: input.text,
       language: input.language,
+      model: input.model,
       referenceAudio: refAudio,
       referenceMime: ref.mimeType ?? undefined,
     });
@@ -99,7 +100,7 @@ async function processVideoJob(payload: JobPayload) {
   try {
     await setProgress(job.id, 5, "PROCESSING");
     const input = job.input as {
-      script: string; language?: string; aspectRatio?: string; resolution?: string; subtitles?: boolean;
+      script: string; language?: string; aspectRatio?: string; resolution?: string; subtitles?: boolean; voiceModel?: string;
     };
     const voiceRef = job.voiceProfile?.reference;
     const faceRef = job.faceProfile?.reference;
@@ -116,6 +117,7 @@ async function processVideoJob(payload: JobPayload) {
     const speech = await generateSpeech({
       text: input.script,
       language: input.language,
+      model: input.voiceModel,
       referenceAudio: refAudio,
       referenceMime: voiceRef.mimeType ?? undefined,
     });

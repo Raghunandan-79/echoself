@@ -71,11 +71,11 @@ export const deleteAsset = (id: string) => api<{ ok: boolean }>(`/assets/${id}`,
 export const assetContentUrl = (id: string) => apiUrl(`/assets/${id}/content`);
 
 /* ---------- Jobs ---------- */
-export const createSpeechJob = (voiceProfileId: string, text: string, language?: string) =>
-  api<{ id: string; state: string }>("/speech/jobs", { method: "POST", body: JSON.stringify({ voiceProfileId, text, language }) });
+export const createSpeechJob = (voiceProfileId: string, text: string, language?: string, model?: string) =>
+  api<{ id: string; state: string }>("/speech/jobs", { method: "POST", body: JSON.stringify({ voiceProfileId, text, language, model }) });
 export const createVideoJob = (data: {
   voiceProfileId: string; faceProfileId: string; script: string;
-  language?: string; aspectRatio?: string; resolution?: string; subtitles?: boolean;
+  language?: string; aspectRatio?: string; resolution?: string; subtitles?: boolean; voiceModel?: string;
 }) => api<{ id: string; state: string }>("/videos/jobs", { method: "POST", body: JSON.stringify(data) });
 export const listJobs = (page = 1) =>
   api<GenerationJobDTO[]>(`/jobs?page=${page}&pageSize=20`);

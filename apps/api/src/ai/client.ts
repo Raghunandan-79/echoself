@@ -56,6 +56,7 @@ export async function getCapabilities(): Promise<AiCapabilities | null> {
 export async function generateSpeech(params: {
   text: string;
   language?: string;
+  model?: string;
   referenceAudio: Buffer;
   referenceMime?: string;
   speakerWav?: Buffer;
@@ -63,6 +64,7 @@ export async function generateSpeech(params: {
   const form = new FormData();
   form.append("text", params.text);
   if (params.language) form.append("language", params.language);
+  if (params.model && params.model !== "auto") form.append("model", params.model);
   form.append(
     "reference_audio",
     new Blob([new Uint8Array(params.referenceAudio)], { type: params.referenceMime ?? "audio/wav" }),

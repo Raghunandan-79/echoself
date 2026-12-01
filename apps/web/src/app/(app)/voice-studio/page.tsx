@@ -32,6 +32,7 @@ export default function VoiceStudioPage() {
   const [selectedVoice, setSelectedVoice] = useState<string>("");
   const [text, setText] = useState("");
   const [genLang, setGenLang] = useState("en");
+  const [genModel, setGenModel] = useState("auto");
   const [jobId, setJobId] = useState<string | null>(null);
   const [audioOut, setAudioOut] = useState<string | null>(null);
 
@@ -73,7 +74,7 @@ export default function VoiceStudioPage() {
   });
 
   const genMutation = useMutation({
-    mutationFn: () => createSpeechJob(selectedVoice, text, genLang),
+    mutationFn: () => createSpeechJob(selectedVoice, text, genLang, genModel === "auto" ? undefined : genModel),
     onSuccess: (d) => {
       setJobId(d.id);
       setAudioOut(null);
@@ -256,6 +257,17 @@ export default function VoiceStudioPage() {
                 <Label htmlFor="glang">Language</Label>
                 <Select id="glang" value={genLang} onChange={(e) => setGenLang(e.target.value)}>
                   {SUPPORTED_LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.label}</option>)}
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="gmodel">Voice engine</Label>
+                <Select id="gmodel" value={genModel} onChange={(e) => setGenModel(e.target.value)}>
+                  <option value="auto">Auto (best available)</option>
+                  <option value="indextts2.5">IndexTTS-2.5 — best cloning + emotion</option>
+                  <option value="indextts2">IndexTTS-2</option>
+                  <option value="f5-tts">F5-TTS — zero-shot cloning</option>
+                  <option value="chatterbox">Chatterbox</option>
+                  <option value="xtts-v2">XTTS-v2</option>
                 </Select>
               </div>
               <Button

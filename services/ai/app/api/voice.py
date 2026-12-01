@@ -15,6 +15,7 @@ router = APIRouter(prefix="/voice", dependencies=[Depends(require_token)])
 async def generate(
     text: str = Form(...),
     language: str = Form(default="en"),
+    model: str = Form(default="auto"),
     reference_audio: UploadFile = File(...),
 ):
     if not text or len(text) > 5000:
@@ -26,8 +27,9 @@ async def generate(
     if not ok:
         raise HTTPException(503, reason or "Voice model unavailable")
     try:
-        audio, model, is_mock = voice_adapter.synthesize(
-            text, language, ref, reference_audio.content_type or "audio/wav"
+        audio, model_name, is_mock = voice_adapter.synthesize(
+            text, language, ref, reference_audio.content_type or "audio/wav",
+            preferred_model=model,
         )
     except Exception as e:  # noqa: BLE001
         raise HTTPException(500, f"Voice synthesis failed: {e}") from e
@@ -42,7 +44,7 @@ async def generate(
         content=audio,
         media_type="audio/wav",
         headers={
-            "X-Model": model,
+            "X-Model": model_name,
             "X-Mock": "true" if is_mock else "false",
             "X-Duration": str(round(dur, 2)),
         },

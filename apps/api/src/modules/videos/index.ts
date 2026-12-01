@@ -13,7 +13,7 @@ videosRouter.use(requireAuth);
 
 videosRouter.post("/jobs", validate(videoJobSchema), async (req, res, next) => {
   try {
-    const { voiceProfileId, faceProfileId, script, language, aspectRatio, resolution, subtitles } = req.body;
+    const { voiceProfileId, faceProfileId, script, language, aspectRatio, resolution, subtitles, voiceModel } = req.body;
 
     const [voice, face] = await Promise.all([
       prisma.voiceProfile.findFirst({ where: { id: voiceProfileId, userId: req.userId!, status: "ACTIVE" }, include: { reference: true } }),
@@ -41,7 +41,7 @@ videosRouter.post("/jobs", validate(videoJobSchema), async (req, res, next) => {
         state: "PENDING",
         voiceProfileId: voice.id,
         faceProfileId: face.id,
-        input: { script, language: language ?? voice.language ?? "en", aspectRatio, resolution, subtitles },
+        input: { script, language: language ?? voice.language ?? "en", aspectRatio, resolution, subtitles, voiceModel: voiceModel ?? "auto" },
       },
     });
 
