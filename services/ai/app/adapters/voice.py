@@ -23,18 +23,31 @@ _state = {"loaded": False, "attempted": False, "error": None}
 
 
 def _to_wav_22050(audio_bytes: bytes) -> str:
-    """Convert any input audio to a temp 24kHz mono WAV path (Chatterbox native rate)."""
+    """Convert any input audio to a temp 22.05kHz mono WAV, trimming silence
+    and normalizing loudness for cleaner voice cloning."""
     fd, path = tempfile.mkstemp(suffix=".wav")
     os.close(fd)
     try:
         subprocess.run(
-            ["ffmpeg", "-y", "-i", "pipe:0", "-ar", "24000", "-ac", "1", path],
-            input=audio_bytes, capture_output=True, check=True, timeout=120,
+            [
+                "ffmpeg", "-y", "-i", "pipe:0",
+                "-af", "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.2,"
+                       "areverse,silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.2,"
+                       "areverse,loudnorm=I=-18:TP=-1.5:LRA=11",
+                "-ar", "22050", "-ac", "1", path,
+            ],
+            input=audio_bytes, capture_output=True, check=True, timeout=300,
         )
     except Exception:
-        # fallback: assume already wav
-        with open(path, "wb") as f:
-            f.write(audio_bytes)
+        # fallback: plain conversion without cleanup
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", "pipe:0", "-ar", "22050", "-ac", "1", path],
+                input=audio_bytes, capture_output=True, check=True, timeout=120,
+            )
+        except Exception:
+            with open(path, "wb") as f:
+                f.write(audio_bytes)
     return path
 
 
